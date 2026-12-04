@@ -1,0 +1,11 @@
+{
+	"name": "LS_Key_Vault_Uber",
+	"type": "Microsoft.DataFactory/factories/linkedservices",
+	"properties": {
+		"annotations": [],
+		"type": "AzureKeyVault",
+		"typeProperties": {
+			"baseUrl": "https://akv-ubereats.vault.azure.net/"
+		}
+	}
+}

@@ -1,0 +1,16 @@
+{
+	"name": "adf-ubereats-2",
+	"properties": {
+		"trustModeClaimForMi": {
+			"value": "Disabled",
+			"editable": true,
+			"isExplicitlySet": false
+		}
+	},
+	"location": "centralindia",
+	"identity": {
+		"type": "SystemAssigned",
+		"principalId": "b2accb72-d9de-4709-8aa4-fb042c9262fd",
+		"tenantId": "f28a7990-8572-414b-b535-539183ab7ed1"
+	}
+}

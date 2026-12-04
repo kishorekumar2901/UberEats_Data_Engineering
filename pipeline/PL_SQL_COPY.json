@@ -1,0 +1,339 @@
+{
+	"name": "PL_SQL_COPY",
+	"properties": {
+		"activities": [
+			{
+				"name": "Lookup SQL Tables",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": {
+							"value": "SELECT * FROM dbo.pipeline_control",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "DS_SQL_Source",
+						"type": "DatasetReference"
+					},
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "ForEach SQL Table",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "Lookup SQL Tables",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Lookup SQL Tables').output.value",
+						"type": "Expression"
+					},
+					"activities": [
+						{
+							"name": "Lookup Latest Watermark",
+							"type": "Lookup",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "AzureSqlSource",
+									"sqlReaderQuery": {
+										"value": "@concat(\n    'SELECT MAX(', item().watermark_column, ') AS Maxvalue',\n    ' FROM ', item().schema_name, '.',\n    item().table_name\n)",
+										"type": "Expression"
+									},
+									"queryTimeout": "02:00:00",
+									"partitionOption": "None"
+								},
+								"dataset": {
+									"referenceName": "DS_SQL_Tables",
+									"type": "DatasetReference",
+									"parameters": {
+										"SchemaName": {
+											"value": "@item().schema_name",
+											"type": "Expression"
+										},
+										"TableName": {
+											"value": "@item().table_name",
+											"type": "Expression"
+										}
+									}
+								},
+								"firstRowOnly": true
+							}
+						},
+						{
+							"name": "If New Records Exist",
+							"type": "IfCondition",
+							"dependsOn": [
+								{
+									"activity": "Lookup Latest Watermark",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"userProperties": [],
+							"typeProperties": {
+								"expression": {
+									"value": "@or(\n    equals(item().last_watermark_value, null),\n    greater(\n        activity('Lookup Latest Watermark').output.firstRow.Maxvalue,\n        item().last_watermark_value\n    )\n)",
+									"type": "Expression"
+								},
+								"ifTrueActivities": [
+									{
+										"name": "Copy SQL to ADLS",
+										"type": "Copy",
+										"dependsOn": [],
+										"policy": {
+											"timeout": "0.12:00:00",
+											"retry": 0,
+											"retryIntervalInSeconds": 30,
+											"secureOutput": false,
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"source": {
+												"type": "AzureSqlSource",
+												"sqlReaderQuery": {
+													"value": "@concat(\n    'SELECT * FROM ',\n    item().schema_name,'.',item().table_name,\n    if(\n        equals(item().last_watermark_value,null),\n        '' ,\n        concat(\n            ' WHERE ',\n            item().watermark_column,\n            ' > ', decodeUriComponent('%27'),\n            item().last_watermark_value,\n            decodeUriComponent('%27')\n        )\n    )\n)",
+													"type": "Expression"
+												},
+												"queryTimeout": "02:00:00",
+												"partitionOption": "None"
+											},
+											"sink": {
+												"type": "DelimitedTextSink",
+												"storeSettings": {
+													"type": "AzureBlobFSWriteSettings"
+												},
+												"formatSettings": {
+													"type": "DelimitedTextWriteSettings",
+													"quoteAllText": true,
+													"fileExtension": ".txt"
+												}
+											},
+											"enableStaging": false,
+											"translator": {
+												"type": "TabularTranslator",
+												"typeConversion": true,
+												"typeConversionSettings": {
+													"allowDataTruncation": true,
+													"treatBooleanAsNumber": false
+												}
+											}
+										},
+										"inputs": [
+											{
+												"referenceName": "DS_SQL_Tables",
+												"type": "DatasetReference",
+												"parameters": {
+													"SchemaName": {
+														"value": "@item().schema_name",
+														"type": "Expression"
+													},
+													"TableName": {
+														"value": "@item().table_name",
+														"type": "Expression"
+													}
+												}
+											}
+										],
+										"outputs": [
+											{
+												"referenceName": "DS_ADLS_SQL",
+												"type": "DatasetReference",
+												"parameters": {
+													"TableName": {
+														"value": "@item().table_name",
+														"type": "Expression"
+													}
+												}
+											}
+										]
+									},
+									{
+										"name": "SP-SUCCESS-WATERMARK",
+										"type": "SqlServerStoredProcedure",
+										"dependsOn": [
+											{
+												"activity": "Silver SQL Job",
+												"dependencyConditions": [
+													"Succeeded"
+												]
+											}
+										],
+										"policy": {
+											"timeout": "0.12:00:00",
+											"retry": 0,
+											"retryIntervalInSeconds": 30,
+											"secureOutput": false,
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"storedProcedureName": "[dbo].[UpdateControlTable]",
+											"storedProcedureParameters": {
+												"control_id": {
+													"value": {
+														"value": "@item().control_id",
+														"type": "Expression"
+													},
+													"type": "Int32"
+												},
+												"new_watermark_value": {
+													"value": {
+														"value": "@activity('Lookup Latest Watermark').output.firstRow.Maxvalue",
+														"type": "Expression"
+													},
+													"type": "DateTime"
+												},
+												"run_start": {
+													"value": {
+														"value": "@activity('Copy SQL to ADLS').output.executionDetails[0].start",
+														"type": "Expression"
+													},
+													"type": "DateTime"
+												},
+												"run_status": {
+													"value": {
+														"value": "SUCCEEDED",
+														"type": "Expression"
+													},
+													"type": "String"
+												}
+											}
+										},
+										"linkedServiceName": {
+											"referenceName": "LS_SQL_Source",
+											"type": "LinkedServiceReference"
+										}
+									},
+									{
+										"name": "SP-FAILURE-WATERMARK",
+										"type": "SqlServerStoredProcedure",
+										"dependsOn": [
+											{
+												"activity": "Copy SQL to ADLS",
+												"dependencyConditions": [
+													"Failed"
+												]
+											}
+										],
+										"policy": {
+											"timeout": "0.12:00:00",
+											"retry": 0,
+											"retryIntervalInSeconds": 30,
+											"secureOutput": false,
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"storedProcedureName": "[dbo].[UpdateControlTable]",
+											"storedProcedureParameters": {
+												"control_id": {
+													"value": {
+														"value": "@item().control_id",
+														"type": "Expression"
+													},
+													"type": "Int32"
+												},
+												"new_watermark_value": {
+													"value": {
+														"value": "@item().last_watermark_value",
+														"type": "Expression"
+													},
+													"type": "DateTime"
+												},
+												"run_start": {
+													"value": {
+														"value": "@activity('Copy SQL to ADLS').output.executionDetails[0].start",
+														"type": "Expression"
+													},
+													"type": "DateTime"
+												},
+												"run_status": {
+													"value": {
+														"value": "FAILED",
+														"type": "Expression"
+													},
+													"type": "String"
+												}
+											}
+										},
+										"linkedServiceName": {
+											"referenceName": "LS_SQL_Source",
+											"type": "LinkedServiceReference"
+										}
+									},
+									{
+										"name": "Silver SQL Job",
+										"type": "DatabricksJob",
+										"dependsOn": [
+											{
+												"activity": "Copy SQL to ADLS",
+												"dependencyConditions": [
+													"Succeeded"
+												]
+											}
+										],
+										"policy": {
+											"timeout": "0.12:00:00",
+											"retry": 0,
+											"retryIntervalInSeconds": 30,
+											"secureOutput": false,
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"jobId": "166826516687365",
+											"jobParameters": {
+												"table_name": {
+													"value": "@item().table_name",
+													"type": "Expression"
+												}
+											}
+										},
+										"linkedServiceName": {
+											"referenceName": "LS_ADF_Ubereats_DB",
+											"type": "LinkedServiceReference"
+										}
+									}
+								]
+							}
+						}
+					]
+				}
+			}
+		],
+		"annotations": [],
+		"lastPublishTime": "2026-12-04T18:21:55Z"
+	},
+	"type": "Microsoft.DataFactory/factories/pipelines"
+}

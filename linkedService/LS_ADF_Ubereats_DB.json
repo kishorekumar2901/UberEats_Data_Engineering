@@ -1,0 +1,13 @@
+{
+	"name": "LS_ADF_Ubereats_DB",
+	"type": "Microsoft.DataFactory/factories/linkedservices",
+	"properties": {
+		"annotations": [],
+		"type": "AzureDatabricks",
+		"typeProperties": {
+			"domain": "https://adb-7405610256264407.7.azuredatabricks.net",
+			"authentication": "MSI",
+			"workspaceResourceId": "/subscriptions/767a6b2a-0e6b-47b3-b110-d663c2067f6c/resourceGroups/rg-ubereats/providers/Microsoft.Databricks/workspaces/adb-ubereats"
+		}
+	}
+}

@@ -1,0 +1,17 @@
+{
+	"name": "DS_API_Control_table",
+	"properties": {
+		"linkedServiceName": {
+			"referenceName": "LS_SQL_Source",
+			"type": "LinkedServiceReference"
+		},
+		"annotations": [],
+		"type": "AzureSqlTable",
+		"schema": [],
+		"typeProperties": {
+			"schema": "dbo",
+			"table": "api_pipeline_control"
+		}
+	},
+	"type": "Microsoft.DataFactory/factories/datasets"
+}

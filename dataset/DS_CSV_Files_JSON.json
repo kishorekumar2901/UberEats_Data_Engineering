@@ -1,0 +1,28 @@
+{
+	"name": "DS_CSV_Files_JSON",
+	"properties": {
+		"linkedServiceName": {
+			"referenceName": "LS_ADLS_SQL",
+			"type": "LinkedServiceReference"
+		},
+		"annotations": [],
+		"type": "Json",
+		"typeProperties": {
+			"location": {
+				"type": "AzureBlobFSLocation",
+				"fileName": "csv_metadata.json",
+				"folderPath": "metadata",
+				"fileSystem": "bronze"
+			}
+		},
+		"schema": {
+			"type": "object",
+			"properties": {
+				"file_name": {
+					"type": "string"
+				}
+			}
+		}
+	},
+	"type": "Microsoft.DataFactory/factories/datasets"
+}

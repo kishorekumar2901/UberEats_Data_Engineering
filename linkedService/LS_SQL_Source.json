@@ -1,0 +1,17 @@
+{
+	"name": "LS_SQL_Source",
+	"type": "Microsoft.DataFactory/factories/linkedservices",
+	"properties": {
+		"annotations": [],
+		"type": "AzureSqlDatabase",
+		"typeProperties": {
+			"server": "sql-server-ubereats.database.windows.net",
+			"database": "sql-db-ubereats",
+			"encrypt": "mandatory",
+			"trustServerCertificate": false,
+			"authenticationType": "SQL",
+			"userName": "kishore",
+			"encryptedCredential": "ew0KICAiVmVyc2lvbiI6ICIyMDE3LTExLTMwIiwNCiAgIlByb3RlY3Rpb25Nb2RlIjogIktleSIsDQogICJTZWNyZXRDb250ZW50VHlwZSI6ICJQbGFpbnRleHQiLA0KICAiQ3JlZGVudGlhbElkIjogIkRBVEFGQUNUT1JZQEU0OEU0NEM5LUM5NDAtNDRCQi1CRUQyLUU2NjhGQzJDRjU2M19jOGRiNDAyMS04YzRlLTRjOGYtYTAxYi04YjFiNWY4ZjE3ZTMiDQp9"
+		}
+	}
+}

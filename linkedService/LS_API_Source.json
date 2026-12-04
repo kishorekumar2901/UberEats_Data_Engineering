@@ -1,0 +1,24 @@
+{
+	"name": "LS_API_Source",
+	"type": "Microsoft.DataFactory/factories/linkedservices",
+	"properties": {
+		"annotations": [],
+		"type": "RestService",
+		"typeProperties": {
+			"url": "https://ubereats-mock-api.onrender.com",
+			"enableServerCertificateValidation": true,
+			"authenticationType": "Anonymous",
+			"authHeaders": {
+				"X-API-Key": {
+					"type": "AzureKeyVaultSecret",
+					"store": {
+						"referenceName": "LS_Key_Vault_Uber",
+						"type": "LinkedServiceReference"
+					},
+					"secretName": "ubersecret",
+					"secretVersion": "93d10bafa47e43a1ab1cb5916e13d727"
+				}
+			}
+		}
+	}
+}

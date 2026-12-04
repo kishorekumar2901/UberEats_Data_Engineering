@@ -1,0 +1,299 @@
+{
+	"name": "PL_API_COPY",
+	"properties": {
+		"activities": [
+			{
+				"name": "Lookup API Endpoints",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "JsonSource",
+						"storeSettings": {
+							"type": "AzureBlobFSReadSettings",
+							"recursive": true,
+							"enablePartitionDiscovery": false
+						},
+						"formatSettings": {
+							"type": "JsonReadSettings"
+						}
+					},
+					"dataset": {
+						"referenceName": "DS_API_Endpoint_JSON",
+						"type": "DatasetReference"
+					},
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "ForEach API Endpoints",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "Lookup API Endpoints",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Lookup API Endpoints').output.value",
+						"type": "Expression"
+					},
+					"activities": [
+						{
+							"name": "Copy API to ADLS",
+							"type": "Copy",
+							"dependsOn": [
+								{
+									"activity": "Lookup New Watermark",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "RestSource",
+									"httpRequestTimeout": "00:01:40",
+									"requestInterval": "00.00:00:00.010",
+									"requestMethod": "GET"
+								},
+								"sink": {
+									"type": "JsonSink",
+									"storeSettings": {
+										"type": "AzureBlobFSWriteSettings"
+									},
+									"formatSettings": {
+										"type": "JsonWriteSettings"
+									}
+								},
+								"enableStaging": false
+							},
+							"inputs": [
+								{
+									"referenceName": "DS_API_Source",
+									"type": "DatasetReference",
+									"parameters": {
+										"Endpoint": {
+											"value": "@concat(\n    item().relative_url,\n    '?page_size=5&updated_after=',\nformatDateTime(activity('Lookup New Watermark').output.firstRow.last_watermark_value, 'yyyy-MM-ddTHH:mm:ss')\n)",
+											"type": "Expression"
+										}
+									}
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "DS_ADLS_API",
+									"type": "DatasetReference",
+									"parameters": {
+										"Filename": {
+											"value": "@item().endpoint_name",
+											"type": "Expression"
+										}
+									}
+								}
+							]
+						},
+						{
+							"name": "Lookup New Watermark",
+							"type": "Lookup",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "AzureSqlSource",
+									"sqlReaderQuery": {
+										"value": "SELECT *\nFROM dbo.api_pipeline_control\nWHERE endpoint_name='@{item().endpoint_name}'",
+										"type": "Expression"
+									},
+									"queryTimeout": "02:00:00",
+									"partitionOption": "None"
+								},
+								"dataset": {
+									"referenceName": "DS_API_Control_table",
+									"type": "DatasetReference"
+								}
+							}
+						},
+						{
+							"name": "SP-SUCCESS-WATERMARK",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [
+								{
+									"activity": "Silver API Job",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"storedProcedureName": "[dbo].[UpdateApiControl]",
+								"storedProcedureParameters": {
+									"control_id": {
+										"value": {
+											"value": "@activity('Lookup New Watermark').output.firstRow.control_id",
+											"type": "Expression"
+										},
+										"type": "Int32"
+									},
+									"new_watermark_value": {
+										"value": {
+											"value": "@activity('Copy API to ADLS').output.executionDetails[0].start",
+											"type": "Expression"
+										},
+										"type": "DateTime"
+									},
+									"run_start": {
+										"value": {
+											"value": "@activity('Copy API to ADLS').output.executionDetails[0].start",
+											"type": "Expression"
+										},
+										"type": "DateTime"
+									},
+									"run_status": {
+										"value": {
+											"value": "SUCCEEDED",
+											"type": "Expression"
+										},
+										"type": "String"
+									}
+								}
+							},
+							"linkedServiceName": {
+								"referenceName": "LS_SQL_Source",
+								"type": "LinkedServiceReference"
+							}
+						},
+						{
+							"name": "SP-FAILURE-WATERMARK",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [
+								{
+									"activity": "Copy API to ADLS",
+									"dependencyConditions": [
+										"Failed"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"storedProcedureName": "[dbo].[UpdateApiControl]",
+								"storedProcedureParameters": {
+									"control_id": {
+										"value": {
+											"value": "@activity('Lookup New Watermark').output.firstRow.control_id",
+											"type": "Expression"
+										},
+										"type": "Int32"
+									},
+									"new_watermark_value": {
+										"value": {
+											"value": "@activity('Lookup New Watermark').output.firstRow.last_watermark_value",
+											"type": "Expression"
+										},
+										"type": "DateTime"
+									},
+									"run_start": {
+										"value": {
+											"value": "@activity('Copy API to ADLS').output.executionDetails[0].start",
+											"type": "Expression"
+										},
+										"type": "DateTime"
+									},
+									"run_status": {
+										"value": {
+											"value": "FAILED",
+											"type": "Expression"
+										},
+										"type": "String"
+									}
+								}
+							},
+							"linkedServiceName": {
+								"referenceName": "LS_SQL_Source",
+								"type": "LinkedServiceReference"
+							}
+						},
+						{
+							"name": "Silver API Job",
+							"type": "DatabricksJob",
+							"dependsOn": [
+								{
+									"activity": "Copy API to ADLS",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"jobId": "657995550321586",
+								"jobParameters": {
+									"endpoint_name": {
+										"value": "@item().endpoint_name",
+										"type": "Expression"
+									}
+								}
+							},
+							"linkedServiceName": {
+								"referenceName": "LS_ADF_Ubereats_DB",
+								"type": "LinkedServiceReference"
+							}
+						}
+					]
+				}
+			}
+		],
+		"annotations": [],
+		"lastPublishTime": "2026-12-04T18:21:56Z"
+	},
+	"type": "Microsoft.DataFactory/factories/pipelines"
+}
